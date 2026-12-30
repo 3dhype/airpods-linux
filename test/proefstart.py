@@ -45,8 +45,9 @@ a = Nep(dict(v.ap.STANDAARD), opener=opener, uitvoer=lambda m: False)
 app = v.App(a, 'nl.dhype.AirpodsProef')
 stappen = [(300, lambda: a.toestand(True)), (900, meld), (2300, lambda: foto(app.kaart, 'kaart.png')),
            (2400, lambda: paar[1].send(h('04000400040003 0201550201 0401120201 0801000401'))),
-           (2500, app.toon), (3300, lambda: foto(app.venster, 'venster.png')),
-           (3310, lambda: app.venster.bladen.set_visible_child_name('meer')), (3850, lambda: foto(app.venster, 'meer.png')),
+           (2500, app.toon), (3330, lambda: foto(app.venster, 'venster.png')),
+           (3290, lambda: (app.venster.meter.stop(), app.venster.toon_db(float(os.environ.get('DB', 57))))),
+           (3340, lambda: app.venster.bladen.set_visible_child_name('meer')), (3850, lambda: foto(app.venster, 'meer.png')),
            (3860, lambda: app.venster.bladen.set_visible_child_name('hoofd')),
            (3900, lambda: (setattr(a, 'fout', 'sleutel'), a.toestand(False))),
            (4450, lambda: foto(app.venster, 'verlopen.png')), (4500, lambda: a.toestand(True)),

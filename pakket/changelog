@@ -1,3 +1,15 @@
+airpods-linux (2.2.1) unstable; urgency=medium
+
+  * Show the sound level in blocks from 20 to 110 dB, like on the iPhone.
+
+ -- 3dhype <noreply@example.invalid>  Wed, 30 Dec 2026 20:00:00 +0100
+
+airpods-linux (2.2.0) unstable; urgency=medium
+
+  * Add an estimated sound level meter in dB(A).
+
+ -- 3dhype <noreply@example.invalid>  Wed, 30 Dec 2026 19:45:00 +0100
+
 airpods-linux (2.1.0) unstable; urgency=medium
 
   * Use the look of the Linux Mint theme for the window and the card.

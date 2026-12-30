@@ -9,6 +9,7 @@ gi.require_version('Gtk', '3.0')
 gi.require_version('PangoCairo', '1.0')
 from gi.repository import Gdk, Gio, GLib, Gtk, PangoCairo
 import airpods as ap
+import meter as mt
 import protocol as p
 import tekening as t
 from taal import T
@@ -28,6 +29,7 @@ HOOG = 192              # hoogte van de tekening met de beelden en accustanden
 # Alleen maten; kleuren, knoppen en schakelaars komen van het thema van de gebruiker.
 CSS = b"""
 .airpods .naam { font-size: 15pt; font-weight: bold; }
+.airpods .dbtekst { font-size: 12pt; font-weight: bold; }
 .airpods .rij { padding: 8px 14px; min-height: 28px; }
 .airpods.kaart { background: none; }
 """
@@ -170,6 +172,7 @@ class Venster(Gtk.ApplicationWindow):
         signaal = self.a.connect('veranderd', lambda *_: self.vul())
         self.connect('destroy', lambda *_: self.a.disconnect(signaal))
         self.connect('focus-in-event', lambda *_: self.lees_geluid() and False)
+        self.toon_db(None)      # na show_all
         self.vul()
 
     def bouw_hoofd(self):
@@ -186,6 +189,7 @@ class Venster(Gtk.ApplicationWindow):
         vak.pack_start(self.plaat, False, False, 0)
         self.standvak = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         vak.pack_start(self.standvak, False, False, 0)
+        vak.pack_start(self.vlak(self.bouw_meter()), False, False, 0)
         vak.pack_start(self.vlak(self.vink('oorstop', 'Pauzeren bij uitdoen of overname'),
                                  self.vink('steel', 'Steel bedient deze computer')), False, False, 0)
         rij = Gtk.Box(spacing=8, homogeneous=True)
@@ -195,6 +199,71 @@ class Venster(Gtk.ApplicationWindow):
         rij.pack_start(self.btknop, True, True, 0)
         vak.pack_start(rij, False, False, 0)
         return vak
+
+    def bouw_meter(self):
+        """Zoals Koptelefoonniveau op de iPhone: oordeel links, dB rechts en blokjes van 20 tot 110."""
+        self.db = None
+        vak = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        vak.get_style_context().add_class('rij')
+        vak.set_tooltip_text(T('Een schatting uit het geluid en het volume van deze computer; het kan 5 tot 10 dB '
+                               'schelen. Geluid van buiten of van een ander apparaat telt niet mee.'))
+        vak.pack_start(label(T('Koptelefoonniveau (geschat)'), 'dim-label', xalign=0), False, False, 0)
+        rij = Gtk.Box(spacing=7)
+        self.dbmerk = Gtk.DrawingArea(valign=Gtk.Align.CENTER)
+        self.dbmerk.set_size_request(18, 18)
+        self.dbmerk.connect('draw', lambda w, cr: self.db is not None and t.merkje(
+            cr, 18, self.dbkleur(), mt.zone(self.db) == 'goed'))
+        self.dbwoord, self.dbtekst = label('', 'dbtekst'), label('', 'dbtekst')
+        rij.pack_start(self.dbmerk, False, False, 0)
+        rij.pack_start(self.dbwoord, False, False, 0)
+        rij.pack_end(self.dbtekst, False, False, 0)
+        vak.pack_start(rij, False, False, 0)
+        self.dbbalk = Gtk.DrawingArea()
+        self.dbbalk.set_size_request(-1, 34 + 18)
+        self.dbbalk.connect('draw', self.teken_meter)
+        vak.pack_start(self.dbbalk, False, False, 2)
+        self.meter = mt.Meter(self.toon_db, ap.pactl)
+        self.meet_mac = None
+        # alleen meten als de meter te zien is
+        self.dbbalk.connect('map', lambda *_: self.meet())
+        self.dbbalk.connect('unmap', lambda *_: self.meet(False))
+        self.toon_db(None)
+        return vak
+
+    def dbkleur(self):
+        return {'goed': t.GROEN, 'hard': t.ORANJE, 'te hard': t.ROOD}[mt.zone(self.db or 0)]
+
+    def teken_meter(self, w, cr):
+        b = w.get_allocated_width()
+        t.meterblokjes(cr, b, 34, self.db, mt.LAAG, mt.HOOG, mt.HARD, self.dbkleur(), self.kleuren['tekst'])
+        n = (mt.HOOG - mt.LAAG) // 5
+        stap = b / (n + (n - 1) * .7)
+        for db, plek in ((mt.LAAG, 0), (mt.HARD, ((mt.HARD - mt.LAAG) / 5 * 1.7 + .5) * stap), (mt.HOOG, b)):
+            lay = w.create_pango_layout('')
+            lay.set_markup('<span size="small">%d</span>' % db)
+            lb = lay.get_pixel_size()[0]
+            cr.set_source_rgb(*self.kleuren['tekst' if db == mt.HARD else 'zacht'])
+            cr.move_to(min(b - lb, max(0, plek - lb / 2)), 36)
+            PangoCairo.show_layout(cr, lay)
+
+    def meet(self, zichtbaar=True):
+        mac = self.a.mac if zichtbaar and self.a.verbonden and self.dbbalk.get_mapped() else None
+        if mac != self.meet_mac:
+            self.meet_mac = mac
+            if mac:
+                self.meter.start(mac)
+            else:
+                self.meter.stop()
+                self.toon_db(None)
+
+    def toon_db(self, db):
+        self.db = db
+        self.dbwoord.set_text(T('Er speelt niets') if db is None else
+                              {'goed': 'OK', 'hard': T('Hard'), 'te hard': T('Te hard')}[mt.zone(db)])
+        self.dbtekst.set_text('' if db is None else '%d dB' % round(db))
+        self.dbmerk.set_visible(db is not None)
+        self.dbmerk.queue_draw()
+        self.dbbalk.queue_draw()
 
     def bouw_meer(self):
         vak = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, border_width=20)
@@ -318,6 +387,7 @@ class Venster(Gtk.ApplicationWindow):
             self.een_oor.set_active(w.get(p.EEN_OOR) == 1)
         self.vullen = False
         self.plaat.queue_draw()
+        self.meet()
         # geluidskaart verschijnt pas even na het verbinden
         if self.geluid != a.verbonden:
             self.geluid = a.verbonden

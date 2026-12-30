@@ -1,13 +1,13 @@
 #!/bin/sh
 # Bouwt airpods-linux_<versie>_all.deb in de map uit/
 set -eu
-VERSIE=2.1.0     # ook bijwerken: pakket/changelog
+VERSIE=2.2.1     # ook bijwerken: pakket/changelog
 cd "$(dirname "$0")"
 D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
 chmod 755 "$D"
 L=$D/usr/share/airpods-linux
 install -Dm755 -t "$L" src/venster.py
-install -Dm644 -t "$L" src/airpods.py src/protocol.py src/tekening.py src/taal.py
+install -Dm644 -t "$L" src/airpods.py src/protocol.py src/tekening.py src/taal.py src/meter.py
 install -d "$D/usr/bin" "$D/DEBIAN"
 printf '#!/bin/sh\nexec /usr/bin/python3 /usr/share/airpods-linux/venster.py "$@"\n' > "$D/usr/bin/airpods-linux"
 chmod 755 "$D/usr/bin/airpods-linux"
@@ -23,7 +23,7 @@ Version: $VERSIE
 Architecture: all
 Maintainer: 3dhype <noreply@example.invalid>
 Installed-Size: $(du -sk "$D/usr" | cut -f1)
-Depends: python3 (>= 3.8), python3-gi, python3-gi-cairo, gir1.2-gtk-3.0, bluez, pulseaudio-utils
+Depends: python3 (>= 3.8), python3-gi, python3-gi-cairo, gir1.2-gtk-3.0, bluez, pulseaudio-utils, python3-numpy
 Recommends: gir1.2-xapp-1.0
 Section: utils
 Priority: optional

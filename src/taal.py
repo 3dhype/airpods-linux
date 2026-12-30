@@ -12,6 +12,12 @@ EN = {
     'Muziek: beste klank, zonder microfoon': 'Music: best sound, no microphone',
     'Bellen: met microfoon, mindere klank': 'Calls: with microphone, lower quality',
     'Pauzeren bij uitdoen of overname': 'Pause when removed or taken over',
+    'Koptelefoonniveau (geschat)': 'Headphone level (estimated)', 'Er speelt niets': 'Nothing is playing',
+    'Hard': 'Loud', 'Te hard': 'Too loud',
+    'Een schatting uit het geluid en het volume van deze computer; het kan 5 tot 10 dB '
+    'schelen. Geluid van buiten of van een ander apparaat telt niet mee.':
+        'An estimate from the sound and volume of this computer; it can be off by 5 to 10 dB. '
+        'Ambient sound and sound from other devices are not included.',
     'Instellingen': 'Settings', 'Gebruik': 'Use for',
     'Steel ingedrukt houden wisselt tussen': 'Press and hold the stem to switch between',
     'Kies er minstens twee.': 'Choose at least two.',

@@ -111,6 +111,44 @@ def accu(cr, x, y, stand, tekst, sterk=1):
         cr.fill()
 
 
+def meterblokjes(cr, b, h, db, laag, hoog, grens, kleur_, tekst):
+    """Geluidsmeter met een blokje per 5 dB; het blokje bij de grens is hoger en het laatste kan half branden."""
+    n = (hoog - laag) // 5
+    breed = b / (n + (n - 1) * .7)
+    for i in range(n):
+        van = laag + 5 * i
+        rand = 0 if van == grens else 4
+        rond(cr, i * breed * 1.7, rand, breed, h - 2 * rand, min(4, breed / 3))
+        cr.set_source_rgba(*tekst, .28 if van == grens else .16)
+        vol = 0 if db is None else min(1, max(0, (db - van) / 5))
+        if vol:
+            cr.fill_preserve()
+            cr.set_source_rgba(*kleur_, .35 + .65 * vol)
+        cr.fill()
+
+
+def merkje(cr, g, kleur_, goed):
+    """Rondje met een vinkje, of met een uitroepteken als het te hard is."""
+    cr.arc(g / 2, g / 2, g / 2, 0, 2 * math.pi)
+    cr.set_source_rgb(*kleur_)
+    cr.fill()
+    cr.set_source_rgb(1, 1, 1)
+    cr.set_line_width(g * .12)
+    cr.set_line_cap(1)
+    cr.set_line_join(1)
+    if goed:
+        cr.move_to(g * .3, g * .53)
+        cr.line_to(g * .45, g * .68)
+        cr.line_to(g * .71, g * .35)
+        cr.stroke()
+    else:
+        cr.move_to(g * .5, g * .26)
+        cr.line_to(g * .5, g * .55)
+        cr.stroke()
+        cr.arc(g * .5, g * .74, g * .07, 0, 2 * math.pi)
+        cr.fill()
+
+
 def teken_paneel(cr, g, stand):
     """Oortje dat van onder volloopt; zonder stand alleen de omtrek, gedimd."""
     h = g * .94

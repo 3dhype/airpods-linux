@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Tests met nagebootste AirPods; raakt Bluetooth, muziek en instellingen niet aan."""
-import ast, errno, os, socket, sys, tempfile, time, unittest
+import ast, errno, math, os, socket, sys, tempfile, time, unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src'))
 from gi.repository import GLib
-import airpods as ap, protocol as p, taal
+import airpods as ap, meter as mt, protocol as p, taal
 
 ap.LOGBOEK = os.devnull
 ap.DOOSJES = os.path.join(tempfile.mkdtemp(), 'doosjes.json')
@@ -307,6 +307,39 @@ class Kanaal(unittest.TestCase):
         self.assertIsNone(self.a.pad)
         self.a.verwerk({})
         self.assertFalse(self.a.bluetooth)
+
+
+class Geluidsmeter(unittest.TestCase):
+    @staticmethod
+    def toon(hz, sterkte=1.):
+        import numpy as np
+        x = sterkte * np.sin(2 * np.pi * hz * np.arange(mt.BLOK) / mt.TEMPO)
+        return np.stack([x, x * .1], 1)
+
+    def db(self, hz, sterkte=1.):
+        return 10 * math.log10(mt.vermogen(self.toon(hz, sterkte)))
+
+    def test_a_weging(self):
+        # waarden uit de norm; een volle sinus heeft een vermogen van -3 dB
+        for hz, wil in ((100, -19.1), (1000, 0), (2500, 1.3), (10000, -2.5)):
+            self.assertAlmostEqual(self.db(hz) + 3.01, wil, delta=.3)
+        self.assertAlmostEqual(self.db(1000, .1) - self.db(1000), -20, delta=.05)
+
+    def test_niveau(self):
+        self.assertAlmostEqual(mt.niveau(.1, 0), 100, delta=.01)        # EN 50332: vol volume, -10 dB signaal
+        self.assertAlmostEqual(mt.niveau(.1, -24), 76, delta=.01)
+        for p, v in ((0, 0), (.1, float('-inf')), (1e-10, 0)):          # 10 dB: onder het bereik
+            self.assertIsNone(mt.niveau(p, v))
+        self.assertEqual([mt.zone(d) for d in (79, 80, 89, 90)], ['goed', 'hard', 'hard', 'te hard'])
+
+    def test_uitvoer(self):
+        s = {'name': 'bluez_output.00_11_22_33_44_55.1', 'mute': False, 'properties': {},
+             'volume': {'l': {'db': '-23.88 dB'}, 'r': {'db': '-30,00 dB'}}}
+        self.assertEqual(mt.uitvoer([{'name': 'speakers'}, s], MAC), (s['name'], -23.88))
+        self.assertEqual(mt.uitvoer([dict(s, mute=True)], MAC)[1], float('-inf'))
+        self.assertEqual(mt.uitvoer([dict(s, volume={'l': {'db': '-inf dB'}})], MAC)[1], float('-inf'))
+        self.assertEqual(mt.uitvoer([dict(s, properties={'monitor.channel-volumes': 'true'})], MAC)[1], 0)
+        self.assertIsNone(mt.uitvoer([{'name': 'speakers'}], MAC))
 
 
 class Overig(unittest.TestCase):
