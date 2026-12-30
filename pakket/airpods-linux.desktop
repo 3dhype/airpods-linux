@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=AirPods
+Comment=Battery, noise control and settings for your AirPods
+Comment[nl]=Accu, ruisonderdrukking en instellingen van je AirPods
+Exec=airpods-linux
+Icon=audio-headphones
+Terminal=false
+Categories=Settings;HardwareSettings;
+Keywords=apple;airpods;bluetooth;headphones;battery;
+Keywords[nl]=apple;airpods;bluetooth;oortjes;accu;
+StartupWMClass=airpods-linux

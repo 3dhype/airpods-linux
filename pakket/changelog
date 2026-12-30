@@ -1,0 +1,76 @@
+airpods-linux (2.1.0) unstable; urgency=medium
+
+  * Use the look of the Linux Mint theme for the window and the card.
+
+ -- 3dhype <noreply@example.invalid>  Wed, 30 Dec 2026 19:15:00 +0100
+
+airpods-linux (2.0.0) unstable; urgency=medium
+
+  * New window and card that follow the light or dark theme.
+  * Rarely used settings moved to a second page.
+  * Bring back the original drawings.
+
+ -- 3dhype <noreply@example.invalid>  Wed, 30 Dec 2026 19:00:00 +0100
+
+airpods-linux (1.6.0) unstable; urgency=medium
+
+  * Redraw the earbuds and case to look like the real AirPods Pro.
+
+ -- 3dhype <noreply@example.invalid>  Wed, 30 Dec 2026 18:30:00 +0100
+
+airpods-linux (1.5.1) unstable; urgency=medium
+
+  * Detect case charging from a rising level when the AirPods do not report it.
+
+ -- 3dhype <noreply@example.invalid>  Wed, 30 Dec 2026 18:15:00 +0100
+
+airpods-linux (1.5.0) unstable; urgency=medium
+
+  * Restart automatically after an update.
+
+ -- 3dhype <noreply@example.invalid>  Wed, 30 Dec 2026 18:00:00 +0100
+
+airpods-linux (1.4.1) unstable; urgency=medium
+
+  * Show and remember whether the case is charging.
+
+ -- 3dhype <noreply@example.invalid>  Wed, 30 Dec 2026 17:45:00 +0100
+
+airpods-linux (1.4.0) unstable; urgency=medium
+
+  * Remember the last battery level of the case and show when it was read.
+
+ -- 3dhype <noreply@example.invalid>  Wed, 30 Dec 2026 17:30:00 +0100
+
+airpods-linux (1.3.1) unstable; urgency=medium
+
+  * Fix pausing on takeover when the control channel closes first.
+  * Keep a small log in ~/.cache/airpods-linux/logboek.
+
+ -- 3dhype <noreply@example.invalid>  Wed, 30 Dec 2026 17:15:00 +0100
+
+airpods-linux (1.3.0) unstable; urgency=medium
+
+  * Also pause when another device takes over the AirPods.
+
+ -- 3dhype <noreply@example.invalid>  Wed, 30 Dec 2026 17:00:00 +0100
+
+airpods-linux (1.2.0) unstable; urgency=medium
+
+  * Pause everything when the AirPods disconnect, so the speakers stay silent.
+
+ -- 3dhype <noreply@example.invalid>  Wed, 30 Dec 2026 16:45:00 +0100
+
+airpods-linux (1.1.0) unstable; urgency=medium
+
+  * Stem presses control this computer while it is the device in use.
+  * Only offer the call profile when it is available.
+
+ -- 3dhype <noreply@example.invalid>  Wed, 30 Dec 2026 16:30:00 +0100
+
+airpods-linux (1.0.0) unstable; urgency=medium
+
+  * First release: battery, noise control, ear detection, connection card,
+    panel icon and stem settings.
+
+ -- 3dhype <noreply@example.invalid>  Wed, 30 Dec 2026 16:00:00 +0100

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=AirPods at login
+Name[nl]=AirPods bij inloggen
+Exec=airpods-linux --achtergrond
+Icon=audio-headphones
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-Delay=3
