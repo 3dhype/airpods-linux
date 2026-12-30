@@ -54,6 +54,11 @@ messages. The protocol description comes from [LibrePods](https://github.com/kav
 - `test/proefstart.sh <folder>`: start with simulated AirPods and take screenshots.
 - `test/proef-update.sh`: simulate an update.
 
+## Also by 3dhype
+
+- [intuos4-linux](https://github.com/3dhype/intuos4-linux/blob/main/README.en.md): keys, ring and displays of the Wacom Intuos4
+- [magicmouse-linux](https://github.com/3dhype/magicmouse-linux/blob/main/README.en.md): speed, scrolling and battery of the Apple Magic Mouse
+
 ## Licence
 
 GPL-3.0 or later. Not made or endorsed by Apple. AirPods is a trademark of Apple Inc.

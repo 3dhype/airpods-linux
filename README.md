@@ -55,6 +55,11 @@ overgenomen.
 - `test/proefstart.sh <map>`: starten met nagebootste AirPods en schermafdrukken maken.
 - `test/proef-update.sh`: een update nabootsen.
 
+## Ook van 3dhype
+
+- [intuos4-linux](https://github.com/3dhype/intuos4-linux): knoppen, ring en schermpjes van de Wacom Intuos4
+- [magicmouse-linux](https://github.com/3dhype/magicmouse-linux): snelheid, scrollen en accu van de Apple Magic Mouse
+
 ## Licentie
 
 GPL-3.0 of later. Niet gemaakt of goedgekeurd door Apple. AirPods is een merk van Apple Inc.
