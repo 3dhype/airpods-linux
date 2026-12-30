@@ -1,7 +1,7 @@
 #!/bin/sh
 # Bouwt airpods-linux_<versie>_all.deb in de map uit/
 set -eu
-VERSIE=2.2.1     # ook bijwerken: pakket/changelog
+VERSIE=2.3.0     # ook bijwerken: pakket/changelog
 cd "$(dirname "$0")"
 D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
 chmod 755 "$D"

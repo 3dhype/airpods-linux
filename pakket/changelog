@@ -1,3 +1,9 @@
+airpods-linux (2.3.0) unstable; urgency=medium
+
+  * Add optional hearing protection that keeps the level below 80 dB.
+
+ -- 3dhype <noreply@example.invalid>  Wed, 30 Dec 2026 20:30:00 +0100
+
 airpods-linux (2.2.1) unstable; urgency=medium
 
   * Show the sound level in blocks from 20 to 110 dB, like on the iPhone.

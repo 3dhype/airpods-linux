@@ -18,7 +18,9 @@ and in English everywhere else, and uses the colours and buttons of your own the
   AirPods.
 - **Press and hold**: choose which modes to switch between and how long to hold.
 - **Sound level**: an estimated dB meter for what this computer plays. AirPods do not report a level themselves, so it can
-  be off by 5 to 10 dB: an indication, not hearing protection.
+  be off by 5 to 10 dB: an indication.
+- **Hearing protection** (optional): when the estimated level goes above 80 dB, the volume is lowered. It is not raised
+  again by itself.
 - **Battery**: a panel icon and a notification at 20% and 10%.
 
 ![Card](afbeeldingen/card-en.png)
@@ -34,7 +36,7 @@ the call profile with microphone. Other models are included based on the protoco
 Pair the AirPods in your Bluetooth settings first. Then build and install the package:
 
     ./maak-deb.sh
-    sudo apt install ./uit/airpods-linux_2.2.1_all.deb
+    sudo apt install ./uit/airpods-linux_2.3.0_all.deb
 
 Start **AirPods** from the menu afterwards. It starts by itself at login and after an update.
 

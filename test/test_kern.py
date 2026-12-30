@@ -332,6 +332,20 @@ class Geluidsmeter(unittest.TestCase):
             self.assertIsNone(mt.niveau(p, v))
         self.assertEqual([mt.zone(d) for d in (79, 80, 89, 90)], ['goed', 'hard', 'hard', 'te hard'])
 
+    def test_begrenzer(self):
+        def speel(db, n, volume=0., b=None):
+            b = b or mt.Begrenzer()
+            p = 10 ** ((db - mt.VOL) / 10)
+            return [r for r in (b.nieuw(p, volume) for _ in range(n)) if r]
+        self.assertEqual(speel(79.5, 100), [])
+        self.assertEqual(speel(85, 29), [])                             # nog geen drie seconden
+        self.assertAlmostEqual(speel(85, 30)[0], 6, delta=.01)          # naar 79
+        self.assertAlmostEqual(speel(100, 5)[0], 21, delta=.01)         # te hard: na een halve seconde
+        self.assertEqual(speel(100, 100, -21), [])                      # daarna is het goed
+        self.assertEqual(speel(100, 100, float('-inf')), [])            # gedempt
+        b = mt.Begrenzer()
+        self.assertEqual(speel(60, 25, b=b) + speel(88, 2, b=b) + speel(60, 25, b=b), [])   # één klap
+
     def test_uitvoer(self):
         s = {'name': 'bluez_output.00_11_22_33_44_55.1', 'mute': False, 'properties': {},
              'volume': {'l': {'db': '-23.88 dB'}, 'r': {'db': '-30,00 dB'}}}

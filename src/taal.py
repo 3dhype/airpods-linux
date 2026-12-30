@@ -13,6 +13,10 @@ EN = {
     'Bellen: met microfoon, mindere klank': 'Calls: with microphone, lower quality',
     'Pauzeren bij uitdoen of overname': 'Pause when removed or taken over',
     'Koptelefoonniveau (geschat)': 'Headphone level (estimated)', 'Er speelt niets': 'Nothing is playing',
+    'Gehoorbescherming: onder 80 dB blijven': 'Hearing protection: stay below 80 dB',
+    'Volume verlaagd': 'Volume lowered',
+    'Het geluid kwam boven 80 dB. Gehoorbescherming heeft het zachter gezet.':
+        'The sound went above 80 dB. Hearing protection turned it down.',
     'Hard': 'Loud', 'Te hard': 'Too loud',
     'Een schatting uit het geluid en het volume van deze computer; het kan 5 tot 10 dB '
     'schelen. Geluid van buiten of van een ander apparaat telt niet mee.':

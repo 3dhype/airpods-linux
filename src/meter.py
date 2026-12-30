@@ -5,7 +5,7 @@ AirPods geven zelf geen geluidsniveau door. We meten daarom het geluid dat deze 
 zoals het oor (A-weging) en tellen het volume erbij. Het is een schatting: hoe hard de oortjes precies spelen, hangt
 ook af van hoe ze zitten en van de volumeregeling in de oortjes zelf.
 """
-import json, os, select, subprocess, threading, time
+import collections, json, os, select, subprocess, threading, time
 from gi.repository import GLib
 
 # Geluidsdruk bij vol signaal en vol volume. In de EU mag een speler met oortjes hooguit 100 dB(A) halen met
@@ -63,10 +63,33 @@ def uitvoer(sinks, mac):
     return None
 
 
+class Begrenzer:
+    """Gehoorbescherming: zegt hoeveel dB het volume omlaag moet om onder HARD te blijven.
+
+    Kijkt naar het gemiddelde van drie seconden, zodat één klap het volume niet omlaag haalt. Is het echt te hard,
+    dan grijpt hij al na een halve seconde in. Hij zet het volume nooit vanzelf weer harder."""
+    LANG, KORT = 30, 5              # aantal metingen, tien per seconde
+    MARGE = 1
+
+    def __init__(self):
+        self.rij = collections.deque(maxlen=self.LANG)
+
+    def nieuw(self, p, volume_db):
+        self.rij.append(p)
+        for n, grens in ((self.KORT, TE_HARD), (self.LANG, HARD)):
+            if len(self.rij) >= n:
+                db = niveau(sum(list(self.rij)[-n:]) / n, volume_db)
+                if db is not None and db >= grens:
+                    self.rij.clear()
+                    return db - HARD + self.MARGE
+        return None
+
+
 class Meter:
-    """Meet zolang hij aanstaat en geeft tien keer per seconde klaar(dB of None) door."""
-    def __init__(self, klaar, pactl):
-        self.klaar, self.pactl = klaar, pactl
+    """Meet zolang hij aanstaat en geeft tien keer per seconde klaar(dB of None) door.
+    Zolang bescherm() waar is, houdt hij het volume onder de grens en meldt dat met verlaagd(dB)."""
+    def __init__(self, klaar, pactl, bescherm=lambda: False, verlaagd=lambda db: None):
+        self.klaar, self.pactl, self.bescherm, self.verlaagd = klaar, pactl, bescherm, verlaagd
         self.stop_nu = None
 
     def start(self, mac):
@@ -94,7 +117,7 @@ class Meter:
             if doel:
                 self._meet(mac, stop, *doel)
             self._meld(stop, None)
-            stop.wait(2)
+            stop.wait(3)
 
     def _meet(self, mac, stop, naam, volume):
         try:
@@ -108,18 +131,24 @@ class Meter:
         except (ImportError, OSError):
             stop.wait(30)
             return
-        buffer, glad, gekeken = b'', 0., time.monotonic()
+        buffer, glad, gekeken, stil, begrenzer = b'', 0., time.monotonic(), True, Begrenzer()
         try:
             while not stop.is_set():
-                if time.monotonic() - gekeken > 1:
+                # het volume kan veranderen zolang er iets speelt; bij stilte is af en toe kijken genoeg
+                if time.monotonic() - gekeken > (10 if stil else 1):
                     gekeken, doel = time.monotonic(), self._uitvoer(mac)
                     if not doel or doel[0] != naam:
                         return
                     volume = doel[1]
                 if not select.select([opname.stdout], [], [], .5)[0]:
                     buffer, glad = b'', 0.
-                    self._meld(stop, None)          # er speelt niets
+                    if not stil:
+                        self._meld(stop, None)      # er speelt niets meer
+                    stil = True
                     continue
+                if stil:
+                    stil, gekeken, begrenzer = False, 0., Begrenzer()
+                    continue                        # eerst het volume van nu ophalen
                 d = os.read(opname.stdout.fileno(), 65536)
                 if not d:
                     return
@@ -128,6 +157,11 @@ class Meter:
                     p = vermogen(np.frombuffer(buffer[:BLOK * 8], '<f4').reshape(-1, 2))
                     buffer = buffer[BLOK * 8:]
                     glad = p if not glad else glad * .85 + p * .15          # rustige wijzer, ongeveer een seconde
+                    te_veel = begrenzer.nieuw(p, volume) if self.bescherm() else None
+                    if te_veel and self.pactl('set-sink-volume', naam, '-%.1fdB' % te_veel) is not None:
+                        gekeken = 0.                # meteen het nieuwe volume lezen
+                        volume -= te_veel
+                        GLib.idle_add(lambda d=te_veel: self.verlaagd(d) and False)
                     self._meld(stop, niveau(glad, volume))
         finally:
             opname.kill()

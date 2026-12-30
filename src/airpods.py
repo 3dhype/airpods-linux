@@ -6,7 +6,7 @@ import protocol as p
 
 BESTAND = os.path.join(os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.config'),
                        'airpods-linux', 'instellingen.json')
-STANDAARD = {'oorstop': True, 'accumelding': True, 'paneel': True, 'kaart': True, 'steel': True,
+STANDAARD = {'oorstop': True, 'accumelding': True, 'paneel': True, 'kaart': True, 'steel': True, 'bescherming': False,
              'houdstanden': 0}      # 0: nooit gekozen, dan laten we de AirPods met rust
 APPARAAT = 'org.bluez.Device1'
 TRANSPORT = 'org.bluez.MediaTransport1'      # het geluidskanaal; bestaat alleen als wij geluid kunnen sturen

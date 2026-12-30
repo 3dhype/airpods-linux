@@ -189,7 +189,8 @@ class Venster(Gtk.ApplicationWindow):
         vak.pack_start(self.plaat, False, False, 0)
         self.standvak = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         vak.pack_start(self.standvak, False, False, 0)
-        vak.pack_start(self.vlak(self.bouw_meter()), False, False, 0)
+        vak.pack_start(self.vlak(self.bouw_meter(), self.vink('bescherming', 'Gehoorbescherming: onder 80 dB blijven')),
+                       False, False, 0)
         vak.pack_start(self.vlak(self.vink('oorstop', 'Pauzeren bij uitdoen of overname'),
                                  self.vink('steel', 'Steel bedient deze computer')), False, False, 0)
         rij = Gtk.Box(spacing=8, homogeneous=True)
@@ -222,11 +223,8 @@ class Venster(Gtk.ApplicationWindow):
         self.dbbalk.set_size_request(-1, 34 + 18)
         self.dbbalk.connect('draw', self.teken_meter)
         vak.pack_start(self.dbbalk, False, False, 2)
-        self.meter = mt.Meter(self.toon_db, ap.pactl)
-        self.meet_mac = None
-        # alleen meten als de meter te zien is
-        self.dbbalk.connect('map', lambda *_: self.meet())
-        self.dbbalk.connect('unmap', lambda *_: self.meet(False))
+        self.dbbalk.connect('map', lambda *_: self.app.meet(True))
+        self.dbbalk.connect('unmap', lambda *_: self.app.meet(False))
         self.toon_db(None)
         return vak
 
@@ -245,16 +243,6 @@ class Venster(Gtk.ApplicationWindow):
             cr.set_source_rgb(*self.kleuren['tekst' if db == mt.HARD else 'zacht'])
             cr.move_to(min(b - lb, max(0, plek - lb / 2)), 36)
             PangoCairo.show_layout(cr, lay)
-
-    def meet(self, zichtbaar=True):
-        mac = self.a.mac if zichtbaar and self.a.verbonden and self.dbbalk.get_mapped() else None
-        if mac != self.meet_mac:
-            self.meet_mac = mac
-            if mac:
-                self.meter.start(mac)
-            else:
-                self.meter.stop()
-                self.toon_db(None)
 
     def toon_db(self, db):
         self.db = db
@@ -387,7 +375,6 @@ class Venster(Gtk.ApplicationWindow):
             self.een_oor.set_active(w.get(p.EEN_OOR) == 1)
         self.vullen = False
         self.plaat.queue_draw()
-        self.meet()
         # geluidskaart verschijnt pas even na het verbinden
         if self.geluid != a.verbonden:
             self.geluid = a.verbonden
@@ -633,6 +620,7 @@ class App(Gtk.Application):
         self.venster = self.paneel = self.kaart = None
         self.kaart_getoond = '--bijgewerkt' in sys.argv     # geen kaartje alleen omdat we herstart zijn
         self.herstart = None
+        self.meet_mac, self.meter_zichtbaar, self.verlaagd_gemeld = None, False, False
 
     def do_startup(self):
         Gtk.Application.do_startup(self)
@@ -642,6 +630,8 @@ class App(Gtk.Application):
         self.a = self.a or ap.AirPods(ap.lees_instellingen())
         self.a.connect('accu-laag', self.accu_laag)
         self.a.connect('veranderd', self.misschien_kaart)
+        self.meter = mt.Meter(self.toon_db, ap.pactl, lambda: self.a.s['bescherming'], self.verlaagd)
+        self.a.connect('veranderd', lambda *_: self.meet())
         self.paneel = Paneel(self) if XApp else None
         self.bijwerker = Bijwerker(self.bijgewerkt)
         self.a.start()
@@ -683,6 +673,34 @@ class App(Gtk.Application):
         ap.bewaar_instellingen(self.a.s)
         self.a.emit('veranderd')
 
+    def meet(self, zichtbaar=None):
+        """Meet als de meter te zien is, en met gehoorbescherming aan altijd zolang de AirPods verbonden zijn."""
+        if zichtbaar is not None:
+            self.meter_zichtbaar = zichtbaar
+        mac = self.a.mac if self.a.verbonden and (self.meter_zichtbaar or self.a.s['bescherming']) else None
+        if not self.a.verbonden:
+            self.verlaagd_gemeld = False
+        if mac != self.meet_mac:
+            self.meet_mac = mac
+            if mac:
+                self.meter.start(mac)
+            else:
+                self.meter.stop()
+                self.toon_db(None)
+
+    def toon_db(self, db):
+        if self.venster:
+            self.venster.toon_db(db)
+
+    def verlaagd(self, db):
+        ap.log('gehoorbescherming: volume %.1f dB lager' % db)
+        if not self.verlaagd_gemeld:            # één keer per verbinding is genoeg
+            self.verlaagd_gemeld = True
+            m = Gio.Notification.new(T('Volume verlaagd'))
+            m.set_body(T('Het geluid kwam boven 80 dB. Gehoorbescherming heeft het zachter gezet.'))
+            m.set_icon(Gio.ThemedIcon.new('audio-volume-medium'))
+            self.send_notification('gehoor', m)
+
     def accu_laag(self, _, lading):
         m = Gio.Notification.new(T('AirPods bijna leeg'))
         m.set_body(T('Nog %d%%.') % lading)
@@ -690,6 +708,7 @@ class App(Gtk.Application):
         self.send_notification('accu', m)
 
     def do_shutdown(self):
+        self.meter.stop()
         self.a.sluit()
         Gtk.Application.do_shutdown(self)
 

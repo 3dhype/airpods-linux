@@ -18,7 +18,9 @@ Nederlandse systemen en Engels op alle andere, en gebruikt de kleuren en knoppen
   laatst gebruikte.
 - **Steel ingedrukt houden**: kies waartussen je wisselt en hoe lang je drukt.
 - **Geluidsniveau**: een geschatte dB-meter voor wat deze computer afspeelt. AirPods geven zelf geen niveau door, dus het
-  kan 5 tot 10 dB schelen: een indicatie, geen gehoorbescherming.
+  kan 5 tot 10 dB schelen: een indicatie.
+- **Gehoorbescherming** (zelf aan te zetten): komt het geschatte niveau boven 80 dB, dan gaat het volume vanzelf omlaag. Het
+  gaat niet vanzelf weer omhoog.
 - **Accu**: een icoontje in het paneel en een melding bij 20% en 10%.
 
 ![Kaartje](afbeeldingen/kaartje.png)
@@ -34,7 +36,7 @@ houden en de belstand met microfoon. Andere modellen staan erin op basis van de 
 Koppel de AirPods eerst bij Bluetooth. Bouw en installeer daarna het pakket:
 
     ./maak-deb.sh
-    sudo apt install ./uit/airpods-linux_2.2.1_all.deb
+    sudo apt install ./uit/airpods-linux_2.3.0_all.deb
 
 Start **AirPods** daarna vanuit het menu. Bij het inloggen en na een update start het vanzelf.
 
