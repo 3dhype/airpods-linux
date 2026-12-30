@@ -1,3 +1,26 @@
+airpods-linux (2.4.2) unstable; urgency=medium
+
+  * Reconnect once when the music channel is missing or was set up twice.
+  * Try connecting up to three times when the AirPods do not answer in time.
+
+ -- 3dhype <noreply@example.invalid>  Wed, 30 Dec 2026 22:15:00 +0100
+
+airpods-linux (2.4.1) unstable; urgency=medium
+
+  * Wait for the sound connection before opening the control channel.
+  * Ask for the sound connection once more when it is missing.
+
+ -- 3dhype <noreply@example.invalid>  Wed, 30 Dec 2026 22:00:00 +0100
+
+airpods-linux (2.4.0) unstable; urgency=medium
+
+  * Recognise optimized charging as charging.
+  * Add the choice of microphone: automatic, always left or always right.
+  * Show the firmware version of the AirPods.
+  * Rename the AirPods.
+
+ -- 3dhype <noreply@example.invalid>  Wed, 30 Dec 2026 21:45:00 +0100
+
 airpods-linux (2.3.0) unstable; urgency=medium
 
   * Add optional hearing protection that keeps the level below 80 dB.

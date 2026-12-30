@@ -164,6 +164,7 @@ class Venster(Gtk.ApplicationWindow):
                                 interpolate_size=True)
         self.bladen.add_titled(self.bouw_hoofd(), 'hoofd', 'AirPods')
         self.bladen.add_titled(self.bouw_meer(), 'meer', T('Instellingen'))
+        self.bladen.add_titled(self.bouw_algemeen(), 'algemeen', T('Algemeen'))
         vak = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         vak.pack_start(Gtk.StackSwitcher(stack=self.bladen, halign=Gtk.Align.CENTER, margin_top=12), False, False, 0)
         vak.pack_start(self.bladen, True, True, 0)
@@ -262,7 +263,28 @@ class Venster(Gtk.ApplicationWindow):
         self.profielen = None
         self.profiel = Gtk.ComboBoxText()
         self.profiel.connect('changed', self.kies_geluid)
-        vak.pack_start(self.vlak(self.rij(T('Gebruik'), self.profiel)), False, False, 0)
+        self.mic = Gtk.ComboBoxText()
+        for waarde, tekst in ((p.MIC_AUTO, T('Automatisch')), (p.MIC_LINKS, T('Altijd links')),
+                              (p.MIC_RECHTS, T('Altijd rechts'))):
+            self.mic.append(str(waarde), tekst)
+        self.mic.connect('changed', lambda w: w.get_active_id() and self.zet(p.MICROFOON, int(w.get_active_id())))
+        self.micrij = self.rij(T('Microfoon'), self.mic)
+        vak.pack_start(self.vlak(self.rij(T('Gebruik'), self.profiel), self.micrij), False, False, 0)
+        return vak
+
+    def bouw_algemeen(self):
+        vak = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, border_width=20)
+        vak.pack_start(self.kop('Over de AirPods'), False, False, 0)
+        self.naamveld = Gtk.Entry(max_length=40, width_chars=22)
+        self.naamknop = self.knop(T('Wijzigen'), lambda *_: self.a.hernoem(self.naamveld.get_text()))
+        self.naamveld.connect('activate', lambda *_: self.a.hernoem(self.naamveld.get_text()))
+        self.naamveld.connect('changed', lambda *_: self.naam_kan())
+        self.getoonde_naam = None
+        naam = Gtk.Box(spacing=6)
+        naam.pack_start(self.naamveld, False, False, 0)
+        naam.pack_start(self.naamknop, False, False, 0)
+        self.firmware = label('–', selectable=True, can_focus=False)
+        vak.pack_start(self.vlak(self.rij(T('Naam'), naam), self.rij('Firmware', self.firmware)), False, False, 0)
         vak.pack_start(self.kop('Programma'), False, False, 0)
         self.vertrouwd = Gtk.Switch()
         self.vertrouwd.connect('notify::active', lambda w, _: self.vullen or self.a.vertrouw(w.get_active()))
@@ -364,6 +386,15 @@ class Venster(Gtk.ApplicationWindow):
         self.vertrouwd.set_sensitive(bool(a.pad))
         self.modelvak.set_sensitive(a.kanaal is not None)
         self.standvak.set_sensitive(a.kanaal is not None)
+        self.micrij.set_sensitive(a.kanaal is not None and 'heel' not in a.accu)
+        mic = a.waarden.get(p.MICROFOON)
+        self.mic.set_active_id(None if mic is None else str(mic))
+        self.firmware.set_text(a.firmware or '–')
+        if a.naam != self.getoonde_naam:        # anders wis je wat iemand aan het typen is
+            self.getoonde_naam = a.naam
+            self.naamveld.set_text(a.naam or '')
+        self.naamveld.set_sensitive(a.kanaal is not None)
+        self.naam_kan()
         if a.standen:
             w = a.waarden
             self.standknoppen.get(w.get(p.STAND), self.geen_stand).set_active(True)
@@ -384,6 +415,10 @@ class Venster(Gtk.ApplicationWindow):
     def zet(self, wat, waarde):
         if not self.vullen:
             self.a.zet(wat, waarde)
+
+    def naam_kan(self):
+        naam = ' '.join(self.naamveld.get_text().split())
+        self.naamknop.set_sensitive(self.a.kanaal is not None and bool(naam) and naam != self.a.naam)
 
     def kies_houd(self, *_):
         if self.vullen:

@@ -12,6 +12,10 @@ APPARAAT = 'org.bluez.Device1'
 TRANSPORT = 'org.bluez.MediaTransport1'      # het geluidskanaal; bestaat alleen als wij geluid kunnen sturen
 MPRIS, SPELER = 'org.mpris.MediaPlayer2.', 'org.mpris.MediaPlayer2.Player'
 WACHT = (1, 2, 4, 8, 15, 30)            # seconden tussen pogingen voor het besturingskanaal
+# Linux verbindt het geluid zelf; ons kanaal wacht daarop, zodat ze elkaar niet in de weg zitten (seconden)
+NA_GELUID, ZONDER_GELUID, CONTROLE = 1, 5, 8
+# herstellen: rust na het loskoppelen, tussen pogingen, voor het hervatten, en hoe vaak het hooguit mag (seconden)
+RUST, TUSSEN, NA_HERSTEL, NIET_VAKER = 5, 2, 4, 120
 
 
 LOGBOEK = os.path.join(os.environ.get('XDG_CACHE_HOME') or os.path.expanduser('~/.cache'), 'airpods-linux', 'logboek')
@@ -239,6 +243,13 @@ class AirPods(GObject.Object):
         self.doosjes = lees_doosjes()
         self.accubericht = None
         self.gestegen = {}              # wanneer de accu van een doosje het laatst steeg
+        self.verbinding = 0             # telt verbindingen, voor de controle op ontbrekend geluid
+        self.geluid_gezien = False      # had deze verbinding een geluidskanaal?
+        self.kanalen = 0                # aantal muziekkanalen; hoort er één te zijn
+        self.herstelt = False           # bezig met zelf opnieuw verbinden
+        self.hersteld = float('-inf')   # wanneer dat het laatst gebeurde
+        self.wacht_geluid = False       # besturingskanaal wacht nog op het geluid
+        self.viel_weg = False           # verbinding was weg; kan binnen een kwart seconde alweer terug zijn
         self.speelt_tot = 0             # tot wanneer er geluid van deze computer naar de AirPods ging
         self.leeg()
 
@@ -250,6 +261,7 @@ class AirPods(GObject.Object):
         self.gesprek = False
         self.steeldoor = None           # laatst gestuurde waarde van STEELDOOR
         self.gemeld = 100
+        self.firmware = None
 
     @property
     def standen(self):
@@ -273,12 +285,13 @@ class AirPods(GObject.Object):
         if wat == 'PropertiesChanged':
             if pad == self.pad and i[1].get('Connected') is False:
                 self.stil_bij_weg('verbinding weg')
+                self.viel_weg, self.hier = True, None
             elif self.pad and pad.startswith(self.pad + '/') and i[0] == TRANSPORT and 'State' in i[1]:
                 self._geluid(i[1]['State'] == 'active')
         elif wat == 'InterfacesRemoved' and self.pad and i[0].startswith(self.pad + '/') and TRANSPORT in i[1]:
             # een ander apparaat neemt het over: de AirPods blijven verbonden, alleen het geluid gaat weg
             self.stil_bij_weg('geluidskanaal weg')
-            self.hier = False
+            self.hier = None if self.viel_weg else False
             self.steel_bij()
             self.emit('veranderd')
         if not self.wacht_vernieuw:     # zoeken geeft stromen signalen; bundel ze
@@ -315,15 +328,97 @@ class AirPods(GObject.Object):
         self.naam, self.model = d.get('Alias'), p.model(d.get('Modalias'))
         self.gekoppeld, self.vertrouwd = bool(d.get('Paired')), bool(d.get('Trusted'))
         verbonden = bool(d.get('Connected'))
+        eerder, self.kanalen = self.kanalen, sum(TRANSPORT in o for q, o in objecten.items()
+                                                 if verbonden and q.startswith(pad + '/'))
+        geluid = self.kanalen > 0
+        nieuw = verbonden and (self.viel_weg or not self.verbonden)
+        self.viel_weg = False
+        if nieuw:
+            log('verbonden, geluid: %s' % ('ja' if geluid else 'nog niet'))
+            self.verbinding += 1
+            self.geluid_gezien = False
+        if nieuw or self.kanalen > 1 >= eerder:
+            GLib.timeout_add(int(CONTROLE * 1000), self._controleer, self.verbinding)
+        self.geluid_gezien = self.geluid_gezien or geluid
         if verbonden and not self.verbonden:
             self.verbonden = True
             if any(o.get(TRANSPORT, {}).get('State') == 'active' for q, o in objecten.items() if q.startswith(pad + '/')):
                 self._geluid(True)      # er speelde al iets toen dit programma startte
-            self._plan(0)
+            self.wacht_geluid = not geluid
+            self._plan(NA_GELUID if geluid else ZONDER_GELUID)
+        elif geluid and self.wacht_geluid:
+            self.wacht_geluid = False
+            if not self.kanaal and self.klok:
+                self._plan(NA_GELUID)
         elif not verbonden and (self.verbonden or self.kanaal):
             self.stil_bij_weg('verbinding weg')
             self.sluit()
         self.emit('veranderd')
+
+    def _controleer(self, verbinding):
+        """Na het verbinden: klopt het muziekkanaal? Zo niet, dan één keer netjes opnieuw verbinden.
+
+        Linux en de AirPods beginnen soms tegelijk. Dan zijn er twee muziekkanalen en komt er geen geluid uit, of er is
+        er geen en blijft alleen bellen over. Viel het kanaal later weg of speelt een ander apparaat, dan niets doen."""
+        if verbinding != self.verbinding or not self.verbonden or self.hier is False or self.herstelt:
+            return False
+        if self.kanalen < 2 and self.geluid_gezien:
+            return False
+        if self.bezig or (self.oren and p.IN_OOR not in self.oren):
+            return True                 # in het doosje of uit het oor zijn ze slecht bereikbaar: straks nog eens
+        if time.monotonic() - self.hersteld < NIET_VAKER:
+            log('muziekkanaal klopt nog niet (%d), niet nog eens herstellen' % self.kanalen)
+            return False
+        log('muziekkanaal klopt niet (%d), opnieuw verbinden' % self.kanalen)
+        self.hersteld = time.monotonic()
+        self.herstelt = self.bezig = True
+        self.fout = None
+        self.emit('veranderd')
+        mac = self.mac
+        # eerst pauzeren, anders gaat de muziek intussen verder over de speakers
+        in_draad(lambda: self.s['oorstop'] and self.uitvoer(mac) and self.spelers.pauze(), lambda _: self._herstel(mac))
+        return False
+
+    def _herstel(self, mac):
+        def los(_):
+            GLib.timeout_add(int(RUST * 1000), lambda: self._roep_verbinden(klaar) and False)
+
+        def klaar(fout):
+            self.bezig = False
+            log('herstel: %s' % (fout or 'verbonden'))
+            GLib.timeout_add(int(NA_HERSTEL * 1000), einde)
+            self.vernieuw()
+
+        def einde():
+            self.herstelt = False
+            # alleen verder als het geluid weer naar de AirPods gaat
+            in_draad(lambda: self.uitvoer(mac) and self.spelers.verder(), lambda _: None)
+            return False
+        self._apparaat('Disconnect', los)
+
+    def _apparaat(self, wat, klaar):
+        """Roept Connect of Disconnect van BlueZ aan; klaar() krijgt de foutmelding, of None als het lukte."""
+        def antwoord(bus, r):
+            try:
+                bus.call_finish(r)
+                fout = None
+            except GLib.Error as e:
+                fout = e.message
+            klaar(fout)
+        self.bus.call('org.bluez', self.pad, APPARAAT, wat, None, None, Gio.DBusCallFlags.NONE, 30000, None, antwoord)
+
+    def _roep_verbinden(self, klaar, over=2):
+        """Verbinden; antwoorden de AirPods niet op tijd, dan nog hooguit twee keer."""
+        if self.verbonden or not self.pad:      # ze waren ons voor, of ze zijn intussen ontkoppeld
+            klaar(None if self.verbonden else 'niet meer gekoppeld')
+            return
+
+        def antwoord(fout):
+            if fout and 'page-timeout' in fout and over:
+                GLib.timeout_add(int(TUSSEN * 1000), lambda: self._roep_verbinden(klaar, over - 1) and False)
+            else:
+                klaar(fout)
+        self._apparaat('Connect', antwoord)
 
     def _geluid(self, aan):
         """Er gaat wel of geen geluid van deze computer naar de AirPods."""
@@ -339,6 +434,8 @@ class AirPods(GObject.Object):
         """AirPods vallen weg: pauzeer wat erop speelde, zodat de speakers het niet overnemen."""
         speelde = time.monotonic() < self.speelt_tot
         log('weg: %s, speelde hier: %s' % (reden, speelde))
+        if self.herstelt:               # al gepauzeerd, en straks gaat het vanzelf verder
+            speelde = False
         if self.s['oorstop'] and speelde:
             in_draad(lambda: self.spelers.pauze(onthoud=False), lambda _: None)
         self.speelt_tot = 0
@@ -351,18 +448,17 @@ class AirPods(GObject.Object):
         self.bezig, self.fout = True, None
         self.emit('veranderd')
 
-        def klaar(bus, r):
+        def klaar(fout):
             self.bezig = False
-            try:
-                bus.call_finish(r)
-            except GLib.Error:
-                if aan and self.fout is None:
-                    self.fout = 'verbinden'
-                    # BlueZ zegt niet waarom; het kanaal zelf wel (EBADE: koppelsleutel geweigerd, soms tijdelijk)
-                    in_draad(lambda m=self.mac: self._sleutel_kwijt(m), self._sleutel_uitslag)
+            if fout and aan and self.fout is None:
+                self.fout = 'verbinden'
+                # BlueZ zegt niet waarom; het kanaal zelf wel (EBADE: koppelsleutel geweigerd, soms tijdelijk)
+                in_draad(lambda m=self.mac: self._sleutel_kwijt(m), self._sleutel_uitslag)
             self.vernieuw()
-        self.bus.call('org.bluez', self.pad, APPARAAT, 'Connect' if aan else 'Disconnect',
-                      None, None, Gio.DBusCallFlags.NONE, 30000, None, klaar)
+        if aan:
+            self._roep_verbinden(klaar)
+        else:
+            self._apparaat('Disconnect', klaar)
 
     def _sleutel_kwijt(self, mac):
         try:
@@ -391,6 +487,7 @@ class AirPods(GObject.Object):
 
     def _open(self):
         self.klok = None
+        self.wacht_geluid = False
         if self.kanaal or not self.verbonden:
             return False
         ronde, mac = self.ronde, self.mac
@@ -534,7 +631,14 @@ class AirPods(GObject.Object):
             log('steel: druk %d, hier: %s' % (inhoud, self.hier))
             if self.steeldoor:
                 in_draad(lambda: self.spelers.steel(inhoud), lambda _: None)
+        elif soort == 'info':
+            naam, versie = inhoud
+            if versie != self.firmware:         # de naam zelf hoort niet in het logboek
+                log('firmware: %s, naam %s' % (versie, 'gelijk' if naam == self.naam else 'anders dan in Linux'))
+            self.firmware = versie
         else:
+            if inhoud[0] == p.MICROFOON:
+                log('microfoon: %d' % inhoud[1])
             self.waarden[inhoud[0]] = inhoud[1]
         self.emit('veranderd')
 
@@ -572,6 +676,19 @@ class AirPods(GObject.Object):
         wil = 7 if self.s['steel'] and self.hier and not self.gesprek else 0
         if self.kanaal and wil != self.steeldoor and self._stuur(p.opdracht(p.STEELDOOR, wil)):
             self.steeldoor = wil
+
+    def hernoem(self, naam):
+        """Geeft de AirPods een andere naam, en Linux ook: dat vraagt de naam anders pas later opnieuw op."""
+        naam = ' '.join(naam.split())
+        if not naam or naam == self.naam or not self._stuur(p.hernoem(naam)):
+            return
+        log('naam gewijzigd')
+        self.naam = naam
+        if self.bus:
+            self.bus.call('org.bluez', self.pad, 'org.freedesktop.DBus.Properties', 'Set',
+                          GLib.Variant('(ssv)', (APPARAAT, 'Alias', GLib.Variant('s', naam))),
+                          None, Gio.DBusCallFlags.NONE, 5000, None, None)
+        self.emit('veranderd')
 
     def zet(self, wat, waarde):
         """Past een instelling in de AirPods aan. Ze bevestigen het zelf met hetzelfde bericht."""

@@ -8,6 +8,8 @@ import airpods as ap, meter as mt, protocol as p, taal
 ap.LOGBOEK = os.devnull
 ap.DOOSJES = os.path.join(tempfile.mkdtemp(), 'doosjes.json')
 
+ap.NA_GELUID = ap.ZONDER_GELUID = 0      # niet wachten, behalve in de tests die daarover gaan
+
 h = bytes.fromhex
 MAC = '00:11:22:33:44:55'
 ACCU = '04000400040003 0201640201 0401630101 0801110201'
@@ -47,6 +49,18 @@ class Protocol(unittest.TestCase):
         self.assertEqual(p.lees(h(ACCU)),
                          ('accu', {'rechts': (100, False), 'links': (99, True), 'doosje': (17, False)}))
         self.assertEqual(p.lees(h('04000400040001 0801000401')), ('accu', {'doosje': None}))
+
+    def test_slim_laden(self):
+        self.assertEqual(p.lees(h('04000400040002 0201500501 0801500301')),
+                         ('accu', {'rechts': (80, True), 'doosje': (80, False)}))
+
+    def test_firmware(self):
+        kop, rest = h('040004001d0002ed000400'), [b'Proef', b'A2084', b'Apple Inc.', b'NEP123']
+        bericht = kop + b'\0'.join(rest + [b'6F21', b'6F21', b'1.0.0', b''])
+        self.assertEqual(p.lees(bericht), ('info', ('Proef', '6F21')))
+        for d in (kop, kop + b'\0'.join(rest + [b'6F']), kop + b'\0'.join(rest + [b'', b'', b'']),
+                  kop + b'\0'.join(rest + [b'\xff\x01', b'', b''])):
+            self.assertIsNone(p.lees(d))
 
     def test_kapotte_berichten(self):
         heel = h(ACCU)
@@ -107,6 +121,27 @@ class Kanaal(unittest.TestCase):
         self.assertEqual(self.anders.recv(99), h('0400040009000d03000000'))
         self.anders.send(p.opdracht(p.STAND, p.RUIS))           # gewisseld met de steel
         self.assertTrue(draai(lambda: self.a.waarden.get(p.STAND) == p.RUIS))
+
+    def test_microfoon_en_firmware(self):
+        self.verbind()
+        self.anders.recv(99)
+        self.a.zet(p.MICROFOON, p.MIC_LINKS)
+        self.assertEqual(self.anders.recv(99), h('0400040009000102000000'))
+        self.a.ontvang(h('0400040009000101000000'))
+        self.assertEqual(self.a.waarden[p.MICROFOON], p.MIC_RECHTS)
+        self.a.ontvang(h('040004001d0002ed000400') + b'a\0b\0c\0d\x006F21\x006F21\0')
+        self.assertEqual(self.a.firmware, '6F21')
+        self.a.verwerk(bluez(verbonden=False))
+        self.assertIsNone(self.a.firmware)
+
+    def test_hernoemen(self):
+        self.verbind()
+        self.anders.recv(99)
+        for zelfde in ('', '  ', 'Proef'):
+            self.a.hernoem(zelfde)
+        self.a.hernoem('  Oré  2 ')
+        self.assertEqual(self.anders.recv(99), h('040004001a00010600') + 'Oré 2'.encode())
+        self.assertEqual(self.a.naam, 'Oré 2')
 
     def test_accu_en_plek(self):
         self.a.ontvang(h(ACCU))
@@ -225,6 +260,116 @@ class Kanaal(unittest.TestCase):
         draai(lambda: False, .05)
         uit, self.a.spelers.log = self.a.spelers.log, []
         return uit
+
+    def met_geluid(self):
+        return dict(bluez(), **{'/hci0/pods/fd4': {ap.TRANSPORT: {'State': 'idle'}}})
+
+    def tijden(self, na=0, zonder=0, controle=9):
+        namen = 'NA_GELUID', 'ZONDER_GELUID', 'CONTROLE', 'RUST', 'TUSSEN', 'NA_HERSTEL'
+        oud = [getattr(ap, n) for n in namen]
+        self.addCleanup(lambda: [setattr(ap, n, v) for n, v in zip(namen, oud)])
+        for n, v in zip(namen, (na, zonder, controle, .02, .02, .05)):
+            setattr(ap, n, v)
+        proef = self
+
+        class Bus:
+            """Doet na wat BlueZ op Connect en Disconnect antwoordt."""
+            log, fouten = [], []
+
+            def call(self, *a):
+                klaar, wat = a[-1], a[3]
+                if wat == 'GetManagedObjects':
+                    return
+                self.log.append(wat)
+
+                def antwoord():
+                    self.fout = self.fouten.pop(0) if wat == 'Connect' and self.fouten else None
+                    if not self.fout:
+                        proef.a.verwerk(bluez(verbonden=False) if wat == 'Disconnect' else proef.met_geluid())
+                    klaar(self, None)
+                GLib.timeout_add(10, lambda: antwoord() and False)
+
+            def call_finish(self, r):
+                if self.fout:
+                    raise GLib.Error(self.fout)
+        Bus.log, Bus.fouten = [], []
+        self.a.bus = Bus()
+        return self.a.bus
+
+    def test_kanaal_wacht_op_geluid(self):
+        self.tijden(zonder=.5)
+        self.a.verwerk(bluez())
+        draai(lambda: False, .3)
+        self.assertEqual(self.opens, 0)
+        self.a.verwerk(self.met_geluid())
+        self.assertTrue(draai(lambda: self.a.kanaal, .2))
+        self.a.verwerk(bluez(verbonden=False))
+        self.a.verwerk(bluez())                         # komt het geluid niet, dan toch openen
+        self.assertTrue(draai(lambda: self.a.kanaal, 1))
+        self.assertEqual(self.opens, 2)
+
+    def dubbel(self):
+        return dict(self.met_geluid(), **{'/hci0/pods/sep1/fd5': {ap.TRANSPORT: {'State': 'idle'}}})
+
+    def test_herstel_dubbel_kanaal(self):
+        bus = self.tijden(controle=.2)
+        bus.fouten += ['br-connection-page-timeout']            # eerste poging mislukt vaak
+        self.a.verwerk(self.dubbel())
+        self.assertTrue(draai(lambda: self.a.herstelt, 1))
+        self.assertTrue(draai(lambda: not self.a.herstelt, 2))
+        self.assertEqual(bus.log, ['Disconnect', 'Connect', 'Connect'])
+        self.assertEqual(self.log(), ['pauze', 'verder'])
+        self.assertTrue(self.a.verbonden and not self.a.bezig)
+        self.a.verwerk(self.dubbel())                           # meteen weer mis: niet blijven herhalen
+        draai(lambda: False, .5)
+        self.assertEqual(len(bus.log), 3)
+
+    def test_herstel_alleen_bellen(self):
+        bus = self.tijden(controle=.1)
+        self.a.verwerk(bluez())
+        self.assertTrue(draai(lambda: self.a.kanaal))
+        self.a.ontvang(h('0400040006000202'))                   # in het doosje: wachten
+        draai(lambda: False, .4)
+        self.assertEqual(bus.log, [])
+        self.a.ontvang(h('0400040006000000'))
+        self.assertTrue(draai(lambda: len(bus.log) == 2, 1))
+        self.assertEqual(bus.log, ['Disconnect', 'Connect'])
+        self.assertTrue(draai(lambda: not self.a.herstelt, 1))
+
+    def test_herstel_mislukt(self):
+        bus = self.tijden(controle=.1)
+        bus.fouten += ['br-connection-page-timeout'] * 3
+        self.a.verwerk(bluez())
+        self.assertTrue(draai(lambda: len(bus.log) == 4, 1))
+        self.assertTrue(draai(lambda: not self.a.herstelt and not self.a.bezig, 1))
+        self.assertFalse(self.a.verbonden)
+
+    def test_geen_herstel_nodig(self):
+        bus = self.tijden(controle=.2)
+        self.a.verwerk(self.met_geluid())
+        self.a.verwerk(bluez())                                 # geluid was er, ander apparaat nam het over
+        draai(lambda: False, .4)
+        self.a.verwerk(bluez(verbonden=False))
+        self.a.verwerk(bluez())
+        self.a.ontvang(h('040004000e0066554433221102'))         # ander apparaat speelt al
+        draai(lambda: False, .4)
+        self.a.verwerk(bluez(verbonden=False))
+        self.a.verwerk(self.dubbel())
+        self.a.verwerk(self.met_geluid())                       # heel even twee, bij het wisselen van codec
+        draai(lambda: False, .4)
+        self.a.verwerk(bluez(verbonden=False))
+        self.a.verwerk(bluez())
+        self.a.verwerk(bluez(verbonden=False))                  # meteen weer weg
+        draai(lambda: False, .4)
+        self.assertEqual(bus.log, [])
+
+    def test_verbinden_probeert_opnieuw(self):
+        bus = self.tijden()
+        self.a.verwerk(bluez(verbonden=False))
+        bus.fouten += ['br-connection-page-timeout']
+        self.a.verbind()
+        self.assertTrue(draai(lambda: not self.a.bezig, 1))
+        self.assertEqual((bus.log, self.a.fout), (['Connect', 'Connect'], None))
 
     def test_speakers_nemen_niet_over(self):
         for standen, verwacht in ((['active'], ['stil']), (['active', 'idle'], ['stil']), ([], [])):

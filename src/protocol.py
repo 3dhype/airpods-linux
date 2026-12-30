@@ -2,8 +2,11 @@
 """Berichten van en naar AirPods (Apple Accessory Protocol, L2CAP-kanaal 0x1001).
 
 Alleen bytes erin en eruit, geen Bluetooth. De beschrijving van het protocol komt uit de
-documentatie van LibrePods (https://github.com/kavishdevar/librepods).
+documentatie van LibrePods (https://github.com/kavishdevar/librepods). Geoptimaliseerd laden, de microfoonkeuze, de
+naam en de firmwareversie komen uit apple-wireshark (https://github.com/pabloaul/apple-wireshark).
 """
+import re
+
 PSM = 0x1001
 HANDDRUK = bytes.fromhex('00000400010002000000000000000000')
 MELDINGEN = bytes.fromhex('040004000f00ffffffffff')
@@ -12,9 +15,11 @@ KOP = bytes.fromhex('04000400')
 
 UIT, RUIS, TRANSPARANT, ADAPTIEF = 1, 2, 3, 4
 IN_OOR, UIT_OOR, IN_DOOSJE = 0, 1, 2
-LADEN, ONTLADEN, WEG = 1, 2, 4
+LADEN, ONTLADEN, WEG, SLIM_LADEN = 1, 2, 4, 5      # 5: geoptimaliseerd opladen
 
 # instellingen die in de AirPods zelf zitten
+MICROFOON = 0x01
+MIC_AUTO, MIC_RECHTS, MIC_LINKS = 0, 1, 2
 STAND, DRUKTEMPO, HOUDTEMPO, HOUDSTANDEN, EEN_OOR = 0x0D, 0x17, 0x18, 0x1A, 0x1B
 STEELDOOR = 0x39                    # welke drukken de AirPods aan ons doorgeven in plaats van zelf af te handelen
 EENMAAL, TWEEMAAL, DRIEMAAL = 5, 6, 7
@@ -48,6 +53,11 @@ def opdracht(wat, waarde, tweede=0):
     return KOP + bytes((9, 0, wat, waarde, tweede, 0, 0))
 
 
+def hernoem(naam):
+    b = naam.encode()
+    return KOP + b'\x1a\x00\x01' + len(b).to_bytes(2, 'little') + b
+
+
 def lees(d):
     """Vertaalt een bericht naar (soort, inhoud), of None als het onbekend of beschadigd is."""
     if len(d) < 7 or not d.startswith(KOP):
@@ -62,7 +72,7 @@ def lees(d):
             deel, _, lading, status, _ = d[7 + 5 * i:12 + 5 * i]
             if deel in DELEN:
                 heeft = status != WEG and lading <= 100
-                accu[DELEN[deel]] = (lading, status == LADEN) if heeft else None
+                accu[DELEN[deel]] = (lading, status in (LADEN, SLIM_LADEN)) if heeft else None
         return 'accu', accu
     if soort == 6 and len(d) >= 8:
         return 'oren', (d[6], d[7])
@@ -70,6 +80,12 @@ def lees(d):
         return 'bron', (d[11:5:-1].hex(':').upper(), d[12])
     if soort == 0x19 and len(d) >= 8:
         return 'steel', d[6]
+    if soort == 0x1D:
+        # teksten met een nul erachter: naam, model, maker, serienummer, firmware, ...
+        delen = d[11:].split(b'\0', 5)
+        if len(delen) == 6 and re.fullmatch(rb'[\w.-]{1,40}', delen[4]):
+            return 'info', (delen[0].decode('utf-8', 'replace'), delen[4].decode('ascii'))
+        return None
     if soort == 9 and len(d) >= 8:
         return 'instelling', (d[6], d[7])
     return None
